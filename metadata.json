@@ -1,0 +1,8 @@
+{
+  "name": "Hán Ngữ HSK 3.0",
+  "description": "Ứng dụng học và ôn tập tiếng Trung chuẩn HSK 1-9 theo phương pháp lặp lại ngắt quãng SRS, luyện viết chữ Hán và kiểm tra tương tác.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

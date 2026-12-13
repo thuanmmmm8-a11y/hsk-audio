@@ -1,0 +1,894 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isVerifiedUser()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() in [
+          'thuanmmmm8@gmail.com',
+          'kieugiang11042006@gmail.com'
+        ];
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdminEmail();
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isVipCaller() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isVip', false) == true;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'streakCount', 'lastStudyDate', 'tuVi', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'isVip', 'streakCount', 'lastStudyDate', 'tuVi', 'highestRealmIndex', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['admin', 'hocvien']
+        && (!('isVip' in data) || data.isVip is bool)
+        && data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 100000
+        && data.lastStudyDate is string && data.lastStudyDate.size() <= 20
+        && data.tuVi is int && data.tuVi >= 0 && data.tuVi <= 100000000
+        && (!('highestRealmIndex' in data) || (data.highestRealmIndex is int && data.highestRealmIndex >= 1 && data.highestRealmIndex <= 9))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'tuVi', 'highestRealmIndex', 'streakCount', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'tuVi', 'highestRealmIndex', 'streakCount', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.tuVi is int && data.tuVi >= 0 && data.tuVi <= 100000000
+        && data.highestRealmIndex is int && data.highestRealmIndex >= 1 && data.highestRealmIndex <= 9
+        && data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 100000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLesson(data, lessonId) {
+      return data.keys().hasAll([
+          'id', 'hskLevel', 'order', 'title', 'description',
+          'readingTitle', 'readingHanzi', 'readingPinyin', 'readingMeaning',
+          'grammars', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'hskLevel', 'order', 'title', 'description',
+          'readingTitle', 'readingHanzi', 'readingPinyin', 'readingMeaning',
+          'grammars', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == lessonId && isValidId(data.id)
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.order is int && data.order >= 1 && data.order <= 10000
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 400
+        && data.readingTitle is string && data.readingTitle.size() <= 160
+        && data.readingHanzi is string && data.readingHanzi.size() <= 3000
+        && data.readingPinyin is string && data.readingPinyin.size() <= 3000
+        && data.readingMeaning is string && data.readingMeaning.size() <= 3000
+        && data.grammars is list && data.grammars.size() <= 20
+        && (data.grammars.size() == 0 || (
+          data.grammars[0] is map
+          && data.grammars[0].title is string
+          && data.grammars[0].title.size() <= 160
+        ))
+        && data.isPublished is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWord(data, wordId) {
+      return data.keys().hasAll([
+          'id', 'lessonId', 'hskLevel', 'order', 'hanzi', 'pinyin', 'meaning',
+          'exampleHanzi', 'examplePinyin', 'exampleMeaning', 'sentenceTokens',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'lessonId', 'hskLevel', 'order', 'hanzi', 'pinyin', 'meaning',
+          'exampleHanzi', 'examplePinyin', 'exampleMeaning', 'sentenceTokens',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == wordId && isValidId(data.id)
+        && data.lessonId is string && isValidId(data.lessonId)
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.order is int && data.order >= 0 && data.order <= 10000
+        && data.hanzi is string && data.hanzi.size() >= 1 && data.hanzi.size() <= 40
+        && data.pinyin is string && data.pinyin.size() >= 1 && data.pinyin.size() <= 120
+        && data.meaning is string && data.meaning.size() >= 1 && data.meaning.size() <= 240
+        && data.exampleHanzi is string && data.exampleHanzi.size() <= 300
+        && data.examplePinyin is string && data.examplePinyin.size() <= 400
+        && data.exampleMeaning is string && data.exampleMeaning.size() <= 400
+        && data.sentenceTokens is list && data.sentenceTokens.size() <= 25
+        && (data.sentenceTokens.size() == 0 || (
+          data.sentenceTokens[0] is string && data.sentenceTokens[0].size() <= 40
+        ))
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSrsProgress(data, userId, wordId) {
+      return data.keys().hasAll([
+          'userId', 'wordId', 'lessonId', 'hskLevel', 'interval', 'repetition',
+          'easeFactor', 'nextReviewAt', 'lastReviewedAt', 'correctCount',
+          'wrongCount', 'mastered', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'wordId', 'lessonId', 'hskLevel', 'interval', 'repetition',
+          'easeFactor', 'nextReviewAt', 'lastReviewedAt', 'correctCount',
+          'wrongCount', 'mastered', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.wordId is string && data.wordId == wordId && isValidId(data.wordId)
+        && data.lessonId is string && isValidId(data.lessonId)
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.interval is int && data.interval >= 1 && data.interval <= 36500
+        && data.repetition is int && data.repetition >= 0 && data.repetition <= 10000
+        && data.easeFactor is number && data.easeFactor >= 1.3 && data.easeFactor <= 4.0
+        && data.nextReviewAt is int && data.nextReviewAt >= 0
+        && data.lastReviewedAt is int && data.lastReviewedAt >= 0
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100000
+        && data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 100000
+        && data.mastered is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLessonProgress(data, userId, lessonId) {
+      return data.keys().hasAll([
+          'userId', 'lessonId', 'hskLevel', 'vocabDone', 'translateDone',
+          'sentenceDone', 'writingDone', 'miniTestPassed', 'bestScore', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'lessonId', 'hskLevel', 'vocabDone', 'translateDone',
+          'sentenceDone', 'writingDone', 'miniTestPassed', 'bestScore', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.lessonId is string && data.lessonId == lessonId && isValidId(data.lessonId)
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.vocabDone is bool
+        && data.translateDone is bool
+        && data.sentenceDone is bool
+        && data.writingDone is bool
+        && data.miniTestPassed is bool
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestResult(data, userId, resultId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'testType', 'hskLevel', 'lessonId', 'score',
+          'correctCount', 'totalQuestions', 'durationSeconds', 'wrongItems', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'testType', 'hskLevel', 'lessonId', 'score',
+          'correctCount', 'totalQuestions', 'durationSeconds', 'wrongItems', 'createdAt'
+        ])
+        && data.id is string && data.id == resultId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.testType in ['mini', 'level']
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.lessonId is string && data.lessonId.size() <= 128
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 300
+        && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 300
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.wrongItems is list && data.wrongItems.size() <= 50
+        && (data.wrongItems.size() == 0 || (
+          data.wrongItems[0] is map
+          && data.wrongItems[0].prompt is string
+          && data.wrongItems[0].prompt.size() <= 300
+        ))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHskLevelConfig(data, configId) {
+      return data.keys().hasAll([
+          'id', 'hskLevel', 'showPinyin', 'requiredStageIndex',
+          'minCompletedLessons', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'hskLevel', 'showPinyin', 'requiredStageIndex',
+          'minCompletedLessons', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == configId && isValidId(data.id)
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.showPinyin is bool
+        && data.requiredStageIndex is int && data.requiredStageIndex >= 0 && data.requiredStageIndex <= 80
+        && data.minCompletedLessons is int && data.minCompletedLessons >= 0 && data.minCompletedLessons <= 100
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidManagedHotExam(data, examId) {
+      return data.keys().hasAll([
+          'id', 'code', 'hskLevel', 'versionTag', 'publisher',
+          'durationMinutes', 'questionCount', 'views', 'skills',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'title', 'hskLevel', 'versionTag', 'publisher',
+          'durationMinutes', 'questionCount', 'views', 'skills',
+          'isPublished', 'hasQuestions', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == examId && isValidId(data.id)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && (!('title' in data) || (data.title is string && data.title.size() <= 200))
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.versionTag is string && data.versionTag.size() >= 1 && data.versionTag.size() <= 32
+        && data.publisher is string && data.publisher.size() >= 1 && data.publisher.size() <= 80
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 600
+        && data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 300
+        && data.views is int && data.views >= 0 && data.views <= 100000000
+        && data.skills is list && data.skills.size() <= 8
+        && (data.skills.size() == 0 || (
+          data.skills[0] is map
+          && data.skills[0].label is string
+          && data.skills[0].label.size() <= 120
+        ))
+        && data.isPublished is bool
+        && (!('hasQuestions' in data) || data.hasQuestions is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHotExamQuestion(data, examId, questionId) {
+      return data.keys().hasAll([
+          'id', 'examId', 'examKey', 'skill', 'part', 'questionNo',
+          'audioUrl', 'imageUrl', 'stem', 'stemPinyin', 'question',
+          'options', 'correct', 'explanation', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'examId', 'examKey', 'skill', 'part', 'questionNo',
+          'audioUrl', 'imageUrl', 'stem', 'stemPinyin', 'question',
+          'options', 'correct', 'explanation', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == questionId && isValidId(data.id)
+        && data.examId is string && data.examId == examId && isValidId(data.examId)
+        && data.examKey is string && data.examKey.size() >= 1 && data.examKey.size() <= 32
+        && data.skill in ['listening', 'reading']
+        && data.part is int && data.part >= 1 && data.part <= 4
+        && data.questionNo is int && data.questionNo >= 1 && data.questionNo <= 500
+        && data.audioUrl is string && data.audioUrl.size() <= 1000
+        && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && data.stem is string && data.stem.size() <= 4000
+        && data.stemPinyin is string && data.stemPinyin.size() <= 4000
+        && data.question is string && data.question.size() <= 2000
+        && data.options is list && data.options.size() >= 1 && data.options.size() <= 6
+        && data.options[0] is map
+        && data.options[0].key in ['A', 'B', 'C', 'D', 'E', 'F']
+        && data.options[0].text is string && data.options[0].text.size() <= 1000
+        && data.options[0].imageUrl is string && data.options[0].imageUrl.size() <= 1000
+        && data.correct in ['A', 'B', 'C', 'D', 'E', 'F']
+        && data.explanation is string && data.explanation.size() <= 3000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidManagedBlogPost(data, postId) {
+      return data.keys().hasAll([
+          'id', 'rank', 'title', 'category', 'readTime',
+          'excerpt', 'sections', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'rank', 'title', 'category', 'readTime',
+          'excerpt', 'sections', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == postId && isValidId(data.id)
+        && data.rank is int && data.rank >= 1 && data.rank <= 1000
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.readTime is string && data.readTime.size() >= 1 && data.readTime.size() <= 40
+        && data.excerpt is string && data.excerpt.size() <= 600
+        && data.sections is list && data.sections.size() <= 20
+        && (data.sections.size() == 0 || (
+          data.sections[0] is map
+          && data.sections[0].heading is string
+          && data.sections[0].heading.size() <= 200
+        ))
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidManagedSpotlightVocab(data, itemId) {
+      return data.keys().hasAll([
+          'id', 'hanzi', 'pinyin', 'sinoViet', 'meaning', 'hskLevel',
+          'exampleHanzi', 'examplePinyin', 'exampleMeaning', 'visualKind',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'hanzi', 'pinyin', 'sinoViet', 'meaning', 'hskLevel',
+          'exampleHanzi', 'examplePinyin', 'exampleMeaning', 'visualKind',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == itemId && isValidId(data.id)
+        && data.hanzi is string && data.hanzi.size() >= 1 && data.hanzi.size() <= 40
+        && data.pinyin is string && data.pinyin.size() >= 1 && data.pinyin.size() <= 120
+        && data.sinoViet is string && data.sinoViet.size() <= 80
+        && data.meaning is string && data.meaning.size() >= 1 && data.meaning.size() <= 240
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.exampleHanzi is string && data.exampleHanzi.size() <= 300
+        && data.examplePinyin is string && data.examplePinyin.size() <= 400
+        && data.exampleMeaning is string && data.exampleMeaning.size() <= 400
+        && data.visualKind in ['heart', 'book', 'tea', 'sun']
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidManagedLetterEntry(data, entryId) {
+      return data.keys().hasAll([
+          'id', 'kind', 'tag', 'tokens', 'translation',
+          'saveWord', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kind', 'tag', 'tokens', 'translation',
+          'saveWord', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == entryId && isValidId(data.id)
+        && data.kind in ['letters', 'slang']
+        && data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 120
+        && data.tokens is list && data.tokens.size() <= 120
+        && (data.tokens.size() == 0 || (
+          data.tokens[0] is map
+          && data.tokens[0].char is string
+          && data.tokens[0].char.size() <= 20
+        ))
+        && data.translation is string && data.translation.size() <= 600
+        && data.saveWord is map
+        && data.saveWord.hanzi is string && data.saveWord.hanzi.size() >= 1 && data.saveWord.hanzi.size() <= 40
+        && data.saveWord.pinyin is string && data.saveWord.pinyin.size() <= 120
+        && data.saveWord.meaning is string && data.saveWord.meaning.size() >= 1 && data.saveWord.meaning.size() <= 240
+        && data.saveWord.hskLevel is int && data.saveWord.hskLevel >= 1 && data.saveWord.hskLevel <= 9
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidManagedStory(data, storyId) {
+      return data.keys().hasAll([
+          'id', 'hskLevel', 'topic', 'hanziTitle', 'pinyinTitle',
+          'viTitle', 'summary', 'readMinutes', 'chapters', 'vocabNotes',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'hskLevel', 'topic', 'hanziTitle', 'pinyinTitle',
+          'viTitle', 'summary', 'readMinutes', 'chapters', 'vocabNotes',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == storyId && isValidId(data.id)
+        && data.hskLevel is int && data.hskLevel >= 1 && data.hskLevel <= 9
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 80
+        && data.hanziTitle is string && data.hanziTitle.size() >= 1 && data.hanziTitle.size() <= 160
+        && data.pinyinTitle is string && data.pinyinTitle.size() <= 240
+        && data.viTitle is string && data.viTitle.size() >= 1 && data.viTitle.size() <= 200
+        && data.summary is string && data.summary.size() <= 600
+        && data.readMinutes is int && data.readMinutes >= 1 && data.readMinutes <= 180
+        && data.chapters is list && data.chapters.size() <= 20
+        && (data.chapters.size() == 0 || (
+          data.chapters[0] is map
+          && data.chapters[0].title is string
+          && data.chapters[0].title.size() <= 160
+        ))
+        && data.vocabNotes is list && data.vocabNotes.size() <= 40
+        && (data.vocabNotes.size() == 0 || (
+          data.vocabNotes[0] is map
+          && data.vocabNotes[0].hanzi is string
+          && data.vocabNotes[0].hanzi.size() <= 40
+        ))
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteHomeConfig(data, configId) {
+      return data.keys().hasAll([
+          'id', 'tickerBadge', 'tickerText', 'heroSlides', 'gameSlides',
+          'brandName', 'brandSubtitle', 'brandDescription', 'address',
+          'phone', 'companyLine', 'email', 'disclaimer', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tickerBadge', 'tickerText', 'heroSlides', 'gameSlides',
+          'brandName', 'brandSubtitle', 'brandDescription', 'address',
+          'phone', 'companyLine', 'email', 'disclaimer', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == configId && configId == 'home'
+        && data.tickerBadge is string && data.tickerBadge.size() <= 80
+        && data.tickerText is string && data.tickerText.size() <= 800
+        && data.heroSlides is list && data.heroSlides.size() <= 6
+        && (data.heroSlides.size() == 0 || (
+          data.heroSlides[0] is map
+          && data.heroSlides[0].title is string
+          && data.heroSlides[0].title.size() <= 160
+        ))
+        && data.gameSlides is list && data.gameSlides.size() <= 6
+        && (data.gameSlides.size() == 0 || (
+          data.gameSlides[0] is map
+          && data.gameSlides[0].title is string
+          && data.gameSlides[0].title.size() <= 160
+        ))
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80
+        && data.brandSubtitle is string && data.brandSubtitle.size() <= 160
+        && data.brandDescription is string && data.brandDescription.size() <= 800
+        && data.address is string && data.address.size() <= 240
+        && data.phone is string && data.phone.size() <= 80
+        && data.companyLine is string && data.companyLine.size() <= 240
+        && data.email is string && data.email.size() <= 160
+        && data.disclaimer is string && data.disclaimer.size() <= 800
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'id', 'title', 'content', 'icon', 'link',
+          'targetAudience', 'expiresAtMs', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'content', 'icon', 'link',
+          'targetAudience', 'expiresAtMs', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == notificationId && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && data.icon in ['bell', 'sparkles', 'book', 'flame', 'crown', 'gift', 'megaphone']
+        && data.link is string && data.link.size() <= 200
+        && data.targetAudience in ['all', 'vip']
+        && (data.expiresAtMs == null || (data.expiresAtMs is int && data.expiresAtMs >= 0))
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationRead(data, userId, notificationId) {
+      return data.keys().hasAll(['userId', 'notificationId', 'readAtMs', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'notificationId', 'readAtMs', 'updatedAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.notificationId is string && data.notificationId == notificationId && isValidId(data.notificationId)
+        && data.readAtMs is int && data.readAtMs >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssistantUsage(data, userId, dateKey) {
+      return data.keys().hasAll(['userId', 'dateKey', 'count', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'dateKey', 'count', 'updatedAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
+        && data.count is int && data.count >= 0 && data.count <= 50
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Admins registry (locked to bootstrapped admins)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Public-safe Leaderboard ("Danh Sách Đại Năng", Top 10 by tuVi, zero PII)
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || isVerifiedUser());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().tuVi >= 0);
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && (isOwner(userId) || isAdmin())
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && (isOwner(userId) || isAdmin())
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().highestRealmIndex >= existing().highestRealmIndex
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'tuVi', 'highestRealmIndex', 'streakCount', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Users public-safe profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('isVip' in incoming()) || incoming().isVip == false || isBootstrappedAdminEmail())
+        && ((incoming().role == 'hocvien' && !isBootstrappedAdminEmail())
+          || (incoming().role == 'admin' && isBootstrappedAdminEmail()));
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (!('highestRealmIndex' in incoming()) || !('highestRealmIndex' in existing()) || incoming().highestRealmIndex >= existing().highestRealmIndex)
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && ((!('isVip' in incoming()) && !('isVip' in existing())) || (incoming().get('isVip', false) == existing().get('isVip', false)))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'streakCount', 'lastStudyDate', 'tuVi', 'highestRealmIndex', 'updatedAt']))
+          || (isBootstrappedAdminEmail()
+            && isOwner(userId)
+            && incoming().role == 'admin'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'isVip', 'streakCount', 'lastStudyDate', 'tuVi', 'highestRealmIndex', 'updatedAt']))
+          || (isAdmin()
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'isVip', 'streakCount', 'lastStudyDate', 'tuVi', 'highestRealmIndex', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin()) && existing().uid == userId;
+        allow create, update: if isValidId(userId) && docId == 'info'
+          && isOwner(userId)
+          && isVerifiedUser()
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isAdmin();
+      }
+
+      // Per-user SRS progress
+      match /srs/{wordId} {
+        allow get: if isValidId(userId) && isValidId(wordId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && existing().userId == request.auth.uid) || isAdmin());
+        allow create, update: if isValidId(userId) && isValidId(wordId)
+          && isOwner(userId)
+          && isVerifiedUser()
+          && isValidSrsProgress(incoming(), userId, wordId)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(wordId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Per-user lesson progress
+      match /lessonProgress/{lessonId} {
+        allow get: if isValidId(userId) && isValidId(lessonId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && existing().userId == request.auth.uid) || isAdmin());
+        allow create, update: if isValidId(userId) && isValidId(lessonId)
+          && isOwner(userId)
+          && isVerifiedUser()
+          && isValidLessonProgress(incoming(), userId, lessonId)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(lessonId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Per-user test results
+      match /testResults/{resultId} {
+        allow get: if isValidId(userId) && isValidId(resultId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && existing().userId == request.auth.uid) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(resultId)
+          && isOwner(userId)
+          && isVerifiedUser()
+          && isValidTestResult(incoming(), userId, resultId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(resultId) && isAdmin();
+      }
+
+      // Per-user inbox notification read receipts
+      match /notificationReads/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && existing().userId == request.auth.uid) || isAdmin());
+        allow create, update: if isValidId(userId) && isValidId(notificationId)
+          && isOwner(userId)
+          && isVerifiedUser()
+          && isValidNotificationRead(incoming(), userId, notificationId)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Per-user daily AI assistant usage counter
+      match /assistantUsage/{dateKey} {
+        allow get: if isValidId(userId) && isValidDateKey(dateKey) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && existing().userId == request.auth.uid) || isAdmin());
+        allow create: if isValidId(userId) && isValidDateKey(dateKey)
+          && isOwner(userId)
+          && isVerifiedUser()
+          && isValidAssistantUsage(incoming(), userId, dateKey)
+          && incoming().count <= 1
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidDateKey(dateKey)
+          && isOwner(userId)
+          && isVerifiedUser()
+          && isValidAssistantUsage(incoming(), userId, dateKey)
+          && incoming().count >= existing().count
+          && incoming().count <= (isVipCaller() ? 50 : 10)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidDateKey(dateKey) && isAdmin();
+      }
+    }
+
+    // Curriculum: Lessons (HSK 1 - HSK 9)
+    match /lessons/{lessonId} {
+      allow get: if isValidId(lessonId) && (isAdmin() || (isVerifiedUser() && existing().isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().isPublished == true);
+      allow create: if isValidId(lessonId)
+        && isAdmin()
+        && isValidLesson(incoming(), lessonId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(lessonId)
+        && isAdmin()
+        && isValidLesson(incoming(), lessonId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'hskLevel', 'order', 'title', 'description',
+          'readingTitle', 'readingHanzi', 'readingPinyin', 'readingMeaning',
+          'grammars', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(lessonId) && isAdmin();
+    }
+
+    // Curriculum: Words
+    match /words/{wordId} {
+      allow get: if isValidId(wordId) && (isAdmin() || (isVerifiedUser() && existing().isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().isPublished == true);
+      allow create: if isValidId(wordId)
+        && isAdmin()
+        && isValidWord(incoming(), wordId)
+        && existsAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(wordId)
+        && isAdmin()
+        && isValidWord(incoming(), wordId)
+        && existsAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId))
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'lessonId', 'hskLevel', 'order', 'hanzi', 'pinyin', 'meaning',
+          'exampleHanzi', 'examplePinyin', 'exampleMeaning', 'sentenceTokens',
+          'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(wordId) && isAdmin();
+    }
+
+    // HSK Level Settings (Admin-configured Pinyin toggle & exam unlock prerequisites)
+    match /hskConfigs/{configId} {
+      allow get: if isValidId(configId) && (isAdmin() || (isVerifiedUser() && existing().hskLevel in [1, 2, 3, 4, 5, 6, 7, 8, 9]));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().hskLevel in [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      allow create, update: if isValidId(configId)
+        && isAdmin()
+        && isValidHskLevelConfig(incoming(), configId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // Website CMS: Hot Mock Exams
+    match /hotExams/{examId} {
+      allow get: if isValidId(examId) && (isAdmin() || (isVerifiedUser() && existing().isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().isPublished == true);
+      allow create: if isValidId(examId)
+        && isAdmin()
+        && isValidManagedHotExam(incoming(), examId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(examId)
+        && isAdmin()
+        && isValidManagedHotExam(incoming(), examId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'title', 'hskLevel', 'versionTag', 'publisher', 'durationMinutes',
+          'questionCount', 'views', 'skills', 'isPublished', 'hasQuestions', 'updatedAt'
+        ]);
+      allow delete: if isValidId(examId) && isAdmin();
+
+      match /questions/{questionId} {
+        allow get: if isValidId(examId) && isValidId(questionId)
+          && (isAdmin() || (isVerifiedUser() && get(/databases/$(database)/documents/hotExams/$(examId)).data.isPublished == true));
+        allow list: if isValidId(examId)
+          && (isAdmin() || (isVerifiedUser() && existing().examId == examId && get(/databases/$(database)/documents/hotExams/$(examId)).data.isPublished == true));
+        allow create: if isValidId(examId) && isValidId(questionId)
+          && isAdmin()
+          && existsAfter(/databases/$(database)/documents/hotExams/$(examId))
+          && isValidHotExamQuestion(incoming(), examId, questionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(examId) && isValidId(questionId)
+          && isAdmin()
+          && isValidHotExamQuestion(incoming(), examId, questionId)
+          && incoming().id == existing().id
+          && incoming().examId == existing().examId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(examId) && isValidId(questionId) && isAdmin();
+      }
+    }
+
+    // Website CMS: Blog Posts
+    match /blogPosts/{postId} {
+      allow get: if isValidId(postId) && (isAdmin() || (isVerifiedUser() && existing().isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().isPublished == true);
+      allow create: if isValidId(postId)
+        && isAdmin()
+        && isValidManagedBlogPost(incoming(), postId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId)
+        && isAdmin()
+        && isValidManagedBlogPost(incoming(), postId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'rank', 'title', 'category', 'readTime', 'excerpt',
+          'sections', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    // Website CMS: Random Spotlight Vocabulary
+    match /spotlightVocab/{itemId} {
+      allow get: if isValidId(itemId) && (isAdmin() || (isVerifiedUser() && existing().isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().isPublished == true);
+      allow create: if isValidId(itemId)
+        && isAdmin()
+        && isValidManagedSpotlightVocab(incoming(), itemId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidManagedSpotlightVocab(incoming(), itemId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'hanzi', 'pinyin', 'sinoViet', 'meaning', 'hskLevel',
+          'exampleHanzi', 'examplePinyin', 'exampleMeaning',
+          'visualKind', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // Website CMS: 1001 Letters & Gen Z Slang
+    match /letterEntries/{entryId} {
+      allow get: if isValidId(entryId) && (isAdmin() || (isVerifiedUser() && existing().isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().isPublished == true);
+      allow create: if isValidId(entryId)
+        && isAdmin()
+        && isValidManagedLetterEntry(incoming(), entryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId)
+        && isAdmin()
+        && isValidManagedLetterEntry(incoming(), entryId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kind', 'tag', 'tokens', 'translation',
+          'saveWord', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    // Website CMS: Graded Stories
+    match /stories/{storyId} {
+      allow get: if isValidId(storyId) && (isAdmin() || (isVerifiedUser() && existing().isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().isPublished == true);
+      allow create: if isValidId(storyId)
+        && isAdmin()
+        && isValidManagedStory(incoming(), storyId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(storyId)
+        && isAdmin()
+        && isValidManagedStory(incoming(), storyId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'hskLevel', 'topic', 'hanziTitle', 'pinyinTitle', 'viTitle',
+          'summary', 'readMinutes', 'chapters', 'vocabNotes',
+          'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(storyId) && isAdmin();
+    }
+
+    // Website CMS: Sitewide Homepage & Footer Config
+    match /siteConfigs/{configId} {
+      allow get: if isValidId(configId) && configId == 'home' && (isAdmin() || (isVerifiedUser() && existing().id == 'home'));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().id == 'home');
+      allow create, update: if isValidId(configId)
+        && configId == 'home'
+        && isAdmin()
+        && isValidSiteHomeConfig(incoming(), configId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // Inbox Notifications (Admin authored, audience filtered)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId)
+        && (isAdmin() || (isVerifiedUser() && (existing().targetAudience == 'all' || (existing().targetAudience == 'vip' && isVipCaller()))));
+      allow list: if isAdmin()
+        || (isVerifiedUser() && (existing().targetAudience == 'all' || (existing().targetAudience == 'vip' && isVipCaller())));
+      allow create: if isValidId(notificationId)
+        && isAdmin()
+        && isValidAppNotification(incoming(), notificationId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isAdmin()
+        && isValidAppNotification(incoming(), notificationId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'content', 'icon', 'link', 'targetAudience', 'expiresAtMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+  }
+}

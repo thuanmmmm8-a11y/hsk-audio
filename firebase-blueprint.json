@@ -1,0 +1,804 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public-safe learner or admin profile storing role and streak metadata without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "hocvien"]
+        },
+        "isVip": {
+          "type": "boolean"
+        },
+        "streakCount": {
+          "type": "integer"
+        },
+        "lastStudyDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "tuVi": {
+          "type": "integer"
+        },
+        "highestRealmIndex": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "streakCount", "lastStudyDate", "tuVi", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public-safe cultivation ranking entry displaying display name, tuVi, highest attained realm title index, and streak without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "tuVi": {
+          "type": "integer"
+        },
+        "highestRealmIndex": {
+          "type": "integer"
+        },
+        "streakCount": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "tuVi", "highestRealmIndex", "streakCount", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing user email address.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted admin role registry keyed by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "HSK 3.0 lesson under HSK 1-9 containing reading passage and grammar points.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hskLevel": {
+          "type": "integer"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "readingTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "readingHanzi": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "readingPinyin": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "readingMeaning": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "grammars": {
+          "type": "array"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "hskLevel",
+        "order",
+        "title",
+        "description",
+        "readingTitle",
+        "readingHanzi",
+        "readingPinyin",
+        "readingMeaning",
+        "grammars",
+        "isPublished",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VocabWord": {
+      "title": "VocabWord",
+      "description": "Simplified Chinese vocabulary entry linked to a lesson and HSK level.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hskLevel": {
+          "type": "integer"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "hanzi": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "pinyin": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "meaning": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "exampleHanzi": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "examplePinyin": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "exampleMeaning": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "sentenceTokens": {
+          "type": "array"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "lessonId",
+        "hskLevel",
+        "order",
+        "hanzi",
+        "pinyin",
+        "meaning",
+        "exampleHanzi",
+        "examplePinyin",
+        "exampleMeaning",
+        "sentenceTokens",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSrsProgress": {
+      "title": "UserSrsProgress",
+      "description": "Per-user SM-2 spaced repetition state and mistake counter for a word.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wordId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hskLevel": {
+          "type": "integer"
+        },
+        "interval": {
+          "type": "integer"
+        },
+        "repetition": {
+          "type": "integer"
+        },
+        "easeFactor": {
+          "type": "number"
+        },
+        "nextReviewAt": {
+          "type": "integer"
+        },
+        "lastReviewedAt": {
+          "type": "integer"
+        },
+        "correctCount": {
+          "type": "integer"
+        },
+        "wrongCount": {
+          "type": "integer"
+        },
+        "mastered": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "wordId",
+        "lessonId",
+        "hskLevel",
+        "interval",
+        "repetition",
+        "easeFactor",
+        "nextReviewAt",
+        "lastReviewedAt",
+        "correctCount",
+        "wrongCount",
+        "mastered",
+        "updatedAt"
+      ]
+    },
+    "UserLessonProgress": {
+      "title": "UserLessonProgress",
+      "description": "Tracks completed exercise modules and best mini-test score per lesson for a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hskLevel": {
+          "type": "integer"
+        },
+        "vocabDone": {
+          "type": "boolean"
+        },
+        "translateDone": {
+          "type": "boolean"
+        },
+        "sentenceDone": {
+          "type": "boolean"
+        },
+        "writingDone": {
+          "type": "boolean"
+        },
+        "miniTestPassed": {
+          "type": "boolean"
+        },
+        "bestScore": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "lessonId",
+        "hskLevel",
+        "vocabDone",
+        "translateDone",
+        "sentenceDone",
+        "writingDone",
+        "miniTestPassed",
+        "bestScore",
+        "updatedAt"
+      ]
+    },
+    "UserTestResult": {
+      "title": "UserTestResult",
+      "description": "Immutable record of a user's completed mini-test or HSK level test.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "testType": {
+          "type": "string",
+          "enum": ["mini", "level"]
+        },
+        "hskLevel": {
+          "type": "integer"
+        },
+        "lessonId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "score": {
+          "type": "integer"
+        },
+        "correctCount": {
+          "type": "integer"
+        },
+        "totalQuestions": {
+          "type": "integer"
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "wrongItems": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "testType",
+        "hskLevel",
+        "lessonId",
+        "score",
+        "correctCount",
+        "totalQuestions",
+        "durationSeconds",
+        "wrongItems",
+        "createdAt"
+      ]
+    },
+    "HskLevelConfig": {
+      "title": "HskLevelConfig",
+      "description": "Per-HSK-level admin settings controlling Pinyin visibility and comprehensive exam unlock prerequisites.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hskLevel": {
+          "type": "integer"
+        },
+        "showPinyin": {
+          "type": "boolean"
+        },
+        "requiredStageIndex": {
+          "type": "integer"
+        },
+        "minCompletedLessons": {
+          "type": "integer"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "hskLevel",
+        "showPinyin",
+        "requiredStageIndex",
+        "minCompletedLessons",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "ManagedHotExam": {
+      "title": "ManagedHotExam",
+      "description": "Admin-managed hot mock exam card shown when vocabulary or imported questions are available.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 200 },
+        "hskLevel": { "type": "integer" },
+        "versionTag": { "type": "string", "maxLength": 32 },
+        "publisher": { "type": "string", "maxLength": 80 },
+        "durationMinutes": { "type": "integer" },
+        "questionCount": { "type": "integer" },
+        "views": { "type": "integer" },
+        "skills": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "hasQuestions": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "hskLevel", "versionTag", "publisher", "durationMinutes", "questionCount", "views", "skills", "isPublished", "createdAt", "updatedAt"]
+    },
+    "HotExamQuestion": {
+      "title": "HotExamQuestion",
+      "description": "Question belonging to an imported hot mock exam in /hotExams/{examId}/questions/{questionId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examKey": { "type": "string", "maxLength": 32 },
+        "skill": { "type": "string", "enum": ["listening", "reading"] },
+        "part": { "type": "integer" },
+        "questionNo": { "type": "integer" },
+        "audioUrl": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "stem": { "type": "string", "maxLength": 4000 },
+        "stemPinyin": { "type": "string", "maxLength": 4000 },
+        "question": { "type": "string", "maxLength": 2000 },
+        "options": { "type": "array" },
+        "correct": { "type": "string", "enum": ["A", "B", "C", "D", "E", "F"] },
+        "explanation": { "type": "string", "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "examId",
+        "examKey",
+        "skill",
+        "part",
+        "questionNo",
+        "audioUrl",
+        "imageUrl",
+        "stem",
+        "stemPinyin",
+        "question",
+        "options",
+        "correct",
+        "explanation",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ManagedBlogPost": {
+      "title": "ManagedBlogPost",
+      "description": "Admin-managed blog article displayed on the homepage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rank": { "type": "integer" },
+        "title": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 80 },
+        "readTime": { "type": "string", "maxLength": 40 },
+        "excerpt": { "type": "string", "maxLength": 600 },
+        "sections": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "rank", "title", "category", "readTime", "excerpt", "sections", "isPublished", "createdAt", "updatedAt"]
+    },
+    "ManagedSpotlightVocab": {
+      "title": "ManagedSpotlightVocab",
+      "description": "Admin-managed featured vocabulary card for the homepage random vocabulary widget.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hanzi": { "type": "string", "maxLength": 40 },
+        "pinyin": { "type": "string", "maxLength": 120 },
+        "sinoViet": { "type": "string", "maxLength": 80 },
+        "meaning": { "type": "string", "maxLength": 240 },
+        "hskLevel": { "type": "integer" },
+        "exampleHanzi": { "type": "string", "maxLength": 300 },
+        "examplePinyin": { "type": "string", "maxLength": 400 },
+        "exampleMeaning": { "type": "string", "maxLength": 400 },
+        "visualKind": { "type": "string", "enum": ["heart", "book", "tea", "sun"] },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hanzi", "pinyin", "sinoViet", "meaning", "hskLevel", "exampleHanzi", "examplePinyin", "exampleMeaning", "visualKind", "isPublished", "createdAt", "updatedAt"]
+    },
+    "ManagedLetterEntry": {
+      "title": "ManagedLetterEntry",
+      "description": "Admin-managed bilingual 1001 Letters or Gen Z Slang card with ruby pinyin tokens.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["letters", "slang"] },
+        "tag": { "type": "string", "maxLength": 120 },
+        "tokens": { "type": "array" },
+        "translation": { "type": "string", "maxLength": 600 },
+        "saveWord": { "type": "object" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "kind", "tag", "tokens", "translation", "saveWord", "isPublished", "createdAt", "updatedAt"]
+    },
+    "ManagedStory": {
+      "title": "ManagedStory",
+      "description": "Admin-managed graded HSK story with chapters and vocabulary notes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hskLevel": { "type": "integer" },
+        "topic": { "type": "string", "maxLength": 80 },
+        "hanziTitle": { "type": "string", "maxLength": 160 },
+        "pinyinTitle": { "type": "string", "maxLength": 240 },
+        "viTitle": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "readMinutes": { "type": "integer" },
+        "chapters": { "type": "array" },
+        "vocabNotes": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hskLevel", "topic", "hanziTitle", "pinyinTitle", "viTitle", "summary", "readMinutes", "chapters", "vocabNotes", "isPublished", "createdAt", "updatedAt"]
+    },
+    "SiteHomeConfig": {
+      "title": "SiteHomeConfig",
+      "description": "Admin-managed homepage ticker, hero/game banner slides, and footer information.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tickerBadge": { "type": "string", "maxLength": 80 },
+        "tickerText": { "type": "string", "maxLength": 800 },
+        "heroSlides": { "type": "array" },
+        "gameSlides": { "type": "array" },
+        "brandName": { "type": "string", "maxLength": 80 },
+        "brandSubtitle": { "type": "string", "maxLength": 160 },
+        "brandDescription": { "type": "string", "maxLength": 800 },
+        "address": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 80 },
+        "companyLine": { "type": "string", "maxLength": 240 },
+        "email": { "type": "string", "maxLength": 160 },
+        "disclaimer": { "type": "string", "maxLength": 800 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "tickerBadge",
+        "tickerText",
+        "heroSlides",
+        "gameSlides",
+        "brandName",
+        "brandSubtitle",
+        "brandDescription",
+        "address",
+        "phone",
+        "companyLine",
+        "email",
+        "disclaimer",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Admin-authored inbox announcement for all learners or VIP learners.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 2000 },
+        "icon": { "type": "string", "enum": ["bell", "sparkles", "book", "flame", "crown", "gift", "megaphone"] },
+        "link": { "type": "string", "maxLength": 200 },
+        "targetAudience": { "type": "string", "enum": ["all", "vip"] },
+        "expiresAtMs": { "type": ["integer", "null"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "content", "icon", "link", "targetAudience", "expiresAtMs", "createdBy", "createdAt", "updatedAt"]
+    },
+    "UserNotificationRead": {
+      "title": "UserNotificationRead",
+      "description": "Per-user read receipt for an inbox notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "notificationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "readAtMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "notificationId", "readAtMs", "updatedAt"]
+    },
+    "UserAssistantUsage": {
+      "title": "UserAssistantUsage",
+      "description": "Per-user daily AI assistant question count keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "count": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dateKey", "count", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "User public-safe profile and learning streak."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII document storing user email."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Admin role grants verified on server rules."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Curriculum lessons across HSK 1-9."
+    },
+    "/words/{wordId}": {
+      "schema": { "$ref": "#/entities/VocabWord" },
+      "description": "Vocabulary entries belonging to HSK lessons."
+    },
+    "/users/{userId}/srs/{wordId}": {
+      "schema": { "$ref": "#/entities/UserSrsProgress" },
+      "description": "Per-user SRS review schedule and mistake tracking per word."
+    },
+    "/users/{userId}/lessonProgress/{lessonId}": {
+      "schema": { "$ref": "#/entities/UserLessonProgress" },
+      "description": "Per-user lesson exercise completion state."
+    },
+    "/users/{userId}/testResults/{resultId}": {
+      "schema": { "$ref": "#/entities/UserTestResult" },
+      "description": "Per-user completed test attempts and wrong-answer logs."
+    },
+    "/hskConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/HskLevelConfig" },
+      "description": "Admin-configured Pinyin visibility and exam unlock gates per HSK level 1-9."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Real learner leaderboard collection without PII."
+    },
+    "/hotExams/{examId}": {
+      "schema": { "$ref": "#/entities/ManagedHotExam" },
+      "description": "Admin-managed hot mock exam cards."
+    },
+    "/hotExams/{examId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/HotExamQuestion" },
+      "description": "Questions imported for a hot mock exam."
+    },
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "#/entities/ManagedBlogPost" },
+      "description": "Admin-managed homepage blog posts."
+    },
+    "/spotlightVocab/{itemId}": {
+      "schema": { "$ref": "#/entities/ManagedSpotlightVocab" },
+      "description": "Admin-managed homepage random vocabulary cards."
+    },
+    "/letterEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/ManagedLetterEntry" },
+      "description": "Admin-managed 1001 letters and Gen Z slang cards."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/ManagedStory" },
+      "description": "Admin-managed graded HSK reading stories."
+    },
+    "/siteConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/SiteHomeConfig" },
+      "description": "Admin-managed sitewide ticker, banner slides, and footer info."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Admin-managed announcements shown in the notification inbox."
+    },
+    "/users/{userId}/notificationReads/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotificationRead" },
+      "description": "Per-user read receipts for inbox notifications."
+    },
+    "/users/{userId}/assistantUsage/{dateKey}": {
+      "schema": { "$ref": "#/entities/UserAssistantUsage" },
+      "description": "Per-user daily question usage counters for the Dê An An AI assistant."
+    }
+  }
+}
